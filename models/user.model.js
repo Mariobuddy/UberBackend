@@ -10,7 +10,7 @@ const userSchema=new mongoose.Schema({
             required:true,
             minLength:[3,"First name must be at least 3 character long"]
         },
-           firstname:{
+           lastname:{
             type:String,
             required:false,
             minLength:[3,"Last name must be at least 3 character long"]
