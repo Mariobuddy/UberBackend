@@ -1,0 +1,29 @@
+$kind: http-request
+url: http://localhost:4000/captain/register
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \    \"email\":\"rohitbhatt9755@gmail.com\",\r
+
+    \    \"password\":\"Mario@9755\",\r
+
+    \      \"vehicleCapacity\":\"\",\r
+
+    \        \"vehicleType\":\"car\",\r
+
+    \        \"vehiclePlate\":\"5921\",\r
+
+    \        \"vehicleColor\":\"red\",\r
+
+    \    \"fullname\":{\r
+
+    \        \"firstname\":\"Rohit\",\r
+
+    \        \"lastname\":\"Bhatt\"\r
+
+    \    }\r
+
+    }"
+order: 1000

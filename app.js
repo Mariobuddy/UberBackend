@@ -4,6 +4,7 @@ const cors=require("cors")
 const express=require("express");
 const connectToDatabase=require("./db/db");
 const userRoutes=require("./routes/user.routes");
+const captainRoutes=require("./routes/captain.routes");
 const cookieParser=require("cookie-parser")
 const app=express();
 app.use(cors())
@@ -13,10 +14,12 @@ app.use(express.urlencoded({extended:true}));
 connectToDatabase()
 
 app.get("/",(req,res)=>{
-    res.send("hello")
+    res.send("Uber Application")
 })
 
-app.use("/users",userRoutes)
+app.use("/users",userRoutes);
+app.use("/captain",captainRoutes);
+
 
 
 
