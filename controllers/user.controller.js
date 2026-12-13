@@ -1,75 +1,157 @@
-const userModel=require("../models/user.model");
-const {createUser}=require("../services/user.services")
-const {validationResult}=require("express-validator")
-const blacklistTokenModel=require("../models/blacklistToken.model")
 
-const registerUser=async(req,res)=>{
-const error=validationResult(req);
-if(!error.isEmpty()){
-    return res.status(400).json({errors:error.array()})
-}
-const {  fullname, email, password}=req.body;
+const userModel = require("../models/user.model");
+const { createUser } = require("../services/user.services");
+const { validationResult } = require("express-validator");
+const blacklistTokenModel = require("../models/blacklistToken.model");
 
-const hashPassword= await userModel.hashPassword(password);
+// Common cookie configuration
+const cookieOptions = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict"
+};
 
-const user=await createUser({firstname:fullname?.firstname,lastname:fullname?.lastname,email,password:hashPassword});
+// Common token extraction
+const getToken = (req) => {
+    return (
+        req.cookies?.token ||
+        req.headers.authorization?.replace(/^Bearer\s+/i, "")
+    );
+};
 
-const token= user.generateAuthToken();
+// Common validation
+const validateRequest = (req, res) => {
+    const errors = validationResult(req);
 
-res.status(200).json({token,user})
+    if (!errors.isEmpty()) {
+        res.status(400).json({
+            errors: errors.array()
+        });
+        return false;
+    }
 
-}
+    return true;
+};
 
+// Remove sensitive fields
+const sanitizeUser = (user) => {
+    const userObject = user.toObject();
 
-const loginUser=async(req,res)=>{
-const error=validationResult(req);
-if(!error.isEmpty()){
-    return res.status(400).json({errors:error.array()})
-}
-const {  email, password}=req.body;
+    delete userObject.password;
+    delete userObject.__v;
 
-const user=await userModel.findOne({email}).select("+password");
+    return userObject;
+};
 
-if(!user){
-    return res.status(401).json({errors:"Invalid email or password"})
-}
-
-const isPasswordMatch=await user?.comparePassword(password);
-
-if(!isPasswordMatch){
-     return res.status(401).json({errors:"Invalid email or password"})
-}
-
-const token= user.generateAuthToken();
-
-res.cookie("token",token)
-
-    res.status(200).json({token,user})
-
-}
-
-const profile=async(req,res)=>{
-res.status(200).json(req.user)
-
-}
-
-
-const logout = async (req, res) => {
+// REGISTER
+const registerUser = async (req, res) => {
     try {
-        const token = req.cookies.token || req.headers.authorization;
+        if (!validateRequest(req, res)) return;
 
-        if (!token) {
-            return res.status(401).json({
-                message: "Token not found"
+        const { fullname, email, password } = req.body;
+
+        // Check existing user
+        const existingUser = await userModel.findOne({
+            email: email.trim().toLowerCase()
+        });
+
+        if (existingUser) {
+            return res.status(409).json({
+                message: "Email already registered"
             });
         }
 
-        await blacklistTokenModel.create({ token });
+        // Hash password
+        const hashPassword = await userModel.hashPassword(password);
 
-        res.clearCookie("token");
+        // Create user
+        const user = await createUser({
+            firstname: fullname.firstname,
+            lastname: fullname.lastname,
+            email: email.trim().toLowerCase(),
+            password: hashPassword
+        });
+
+        // Generate JWT
+        const token = user.generateAuthToken();
+
+        // Set cookie
+        res.cookie("token", token, cookieOptions);
+
+        return res.status(201).json({
+            message: "Registration successful",
+            user: sanitizeUser(user)
+        });
+
+    } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({
+                message: "Email already registered"
+            });
+        }
+
+        console.error("Register Error:", error);
+
+        return res.status(500).json({
+            message: "Internal Server Error"
+        });
+    }
+};
+
+
+// LOGIN
+const loginUser = async (req, res) => {
+    try {
+        if (!validateRequest(req, res)) return;
+
+        const { email, password } = req.body;
+
+        // Find user
+        const user = await userModel.findOne({
+            email: email.trim().toLowerCase()
+        }).select("+password");
+
+        if (!user) {
+            return res.status(401).json({
+                message: "Invalid email or password"
+            });
+        }
+
+        // Compare password
+        const isPasswordMatch = await user.comparePassword(password);
+
+        if (!isPasswordMatch) {
+            return res.status(401).json({
+                message: "Invalid email or password"
+            });
+        }
+
+        // Generate JWT
+        const token = user.generateAuthToken();
+
+        // Set cookie
+        res.cookie("token", token, cookieOptions);
 
         return res.status(200).json({
-            message: "Logged Out Successfully"
+            message: "Login successful",
+            user: sanitizeUser(user)
+        });
+
+    } catch (error) {
+        console.error("Login Error:", error);
+
+        return res.status(500).json({
+            message: "Internal Server Error"
+        });
+    }
+};
+
+
+// PROFILE
+const profile = async (req, res) => {
+    try {
+        return res.status(200).json({
+            user: req.user
         });
 
     } catch (error) {
@@ -79,4 +161,41 @@ const logout = async (req, res) => {
     }
 };
 
-module.exports={registerUser,loginUser,profile,logout}
+
+// LOGOUT
+const logout = async (req, res) => {
+    try {
+        const token = getToken(req);
+
+        if (!token) {
+            return res.status(401).json({
+                message: "Token not found"
+            });
+        }
+
+        // Add token to blacklist
+        await blacklistTokenModel.create({ token });
+
+        // Clear cookie
+        res.clearCookie("token", cookieOptions);
+
+        return res.status(200).json({
+            message: "Logged out successfully"
+        });
+
+    } catch (error) {
+        console.error("Logout Error:", error);
+
+        return res.status(500).json({
+            message: "Internal Server Error"
+        });
+    }
+};
+
+
+module.exports = {
+    registerUser,
+    loginUser,
+    profile,
+    logout
+};
