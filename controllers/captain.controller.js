@@ -1,0 +1,1 @@
+const captionModel = require("../models/captain.model");
