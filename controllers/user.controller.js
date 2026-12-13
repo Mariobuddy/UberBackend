@@ -54,12 +54,29 @@ res.status(200).json(req.user)
 }
 
 
-const logout=async(req,res)=>{
-    res.clearcookie("token");
-    let token=req.cookies.token || req?.headers?.authorization;
-    await blacklistTokenModel.create({token});
-     res.status(200).json({message:"Logged Out"})
-    
-}
+const logout = async (req, res) => {
+    try {
+        const token = req.cookies.token || req.headers.authorization;
+
+        if (!token) {
+            return res.status(401).json({
+                message: "Token not found"
+            });
+        }
+
+        await blacklistTokenModel.create({ token });
+
+        res.clearCookie("token");
+
+        return res.status(200).json({
+            message: "Logged Out Successfully"
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            message: "Internal Server Error"
+        });
+    }
+};
 
 module.exports={registerUser,loginUser,profile,logout}

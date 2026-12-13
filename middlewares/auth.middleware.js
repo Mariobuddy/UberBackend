@@ -1,30 +1,50 @@
-const jwt=require("jsonwebtoken");
-const userModel=require("../models/user.model")
-const blacklistToken=require("../models/blacklistToken.model")
+const jwt = require("jsonwebtoken");
+const userModel = require("../models/user.model");
+const blacklistToken = require("../models/blacklistToken.model");
 
-
-
-const authUser=async(req,res,next)=>{
-    let token=req.cookies.token || req?.headers?.authorization;
-    if(!token){
-        return res.status(401).json({errors:"Sorry you are not authorized to perform this action"})
-    }
-
-    const isBlackedListed=await userModel.findOne({token});
-
-    if(isBlackedListed){
-         return res.status(401).json({errors:"Sorry you are not authorized to perform this action"})
-    }
+const authUser = async (req, res, next) => {
     try {
-       let decode=jwt.verify(token,process.env.JWT_TOKEN);
-       const user=await userModel.findById(decode?.id);
+        const token = req.cookies.token || req.headers.authorization;
 
-       req.user=user;
-       return next()
+        if (!token) {
+            return res.status(401).json({
+                errors: "Unauthorized"
+            });
+        }
+
+        console.log(token)
+
+        // Check blacklist
+        const isBlacklisted = await blacklistToken.findOne({ token });
+
+        console.log(isBlacklisted)
+
+        if (isBlacklisted) {
+            return res.status(401).json({
+                errors: "Token has been revoked"
+            });
+        }
+
+        // Verify JWT
+        const decoded = jwt.verify(token, process.env.JWT_TOKEN);
+
+        const user = await userModel.findById(decoded.id);
+
+        if (!user) {
+            return res.status(401).json({
+                errors: "User not found"
+            });
+        }
+
+        req.user = user;
+
+        next();
+
     } catch (error) {
-         return res.status(401).json({errors:"Sorry you are not authorized to perform this action"})
+        return res.status(401).json({
+            errors: "Unauthorized"
+        });
     }
+};
 
-}
-
-module.exports={authUser}
+module.exports = { authUser };
