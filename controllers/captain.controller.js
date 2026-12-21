@@ -1,12 +1,20 @@
 const captionModel = require("../models/captain.model");
 const {createCaptain}=require("../services/captain.services");
 const { validationResult } = require("express-validator");
+const blacklistTokenModel=require("../models/blacklistToken.model")
 
 
 const cookieOptions = {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict"
+};
+
+const getToken = (req) => {
+    return (
+        req.cookies?.token ||
+        req.headers.authorization?.replace(/^Bearer\s+/i, "")
+    );
 };
 
 const validateRequest = (req, res) => {
@@ -76,8 +84,96 @@ const registerCaptain=async(req,res)=>{
     }
 }
 
-const loginCaptain=async()=>{
-    
-}
+const loginCaptain = async (req, res) => {
+    try {
+        if (!validateRequest(req, res)) return;
 
-module.exports={registerCaptain,loginCaptain}
+        const { email, password } = req.body;
+
+        // Find user
+        const captain = await captionModel.findOne({
+            email: email.trim().toLowerCase()
+        }).select("+password");
+
+        if (!captain) {
+            return res.status(401).json({
+                message: "Invalid email or password"
+            });
+        }
+
+        // Compare password
+        const isPasswordMatch = await captain.comparePassword(password);
+
+        if (!isPasswordMatch) {
+            return res.status(401).json({
+                message: "Invalid email or password"
+            });
+        }
+
+        // Generate JWT
+        const token = captain.generateAuthToken();
+
+        // Set cookie
+        res.cookie("token", token, cookieOptions);
+
+        return res.status(200).json({
+            message: "Login successful",
+            user: captain
+        });
+
+    } catch (error) {
+        console.error("Login Error:", error);
+
+        return res.status(500).json({
+            message: "Internal Server Error"
+        });
+    }
+};
+
+
+// PROFILE
+const profile = async (req, res) => {
+    try {
+        return res.status(200).json({
+            user: req.user
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            message: "Internal Server Error"
+        });
+    }
+};
+
+
+// LOGOUT
+const logout = async (req, res) => {
+    try {
+        const token = getToken(req);
+
+        if (!token) {
+            return res.status(401).json({
+                message: "Token not found"
+            });
+        }
+
+        // Add token to blacklist
+        await blacklistTokenModel.create({ token });
+
+        // Clear cookie
+        res.clearCookie("token", cookieOptions);
+
+        return res.status(200).json({
+            message: "Logged out successfully"
+        });
+
+    } catch (error) {
+        console.error("Logout Error:", error);
+
+        return res.status(500).json({
+            message: "Internal Server Error"
+        });
+    }
+};
+
+module.exports={registerCaptain,loginCaptain,profile,logout}
