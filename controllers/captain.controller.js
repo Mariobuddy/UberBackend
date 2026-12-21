@@ -135,7 +135,7 @@ const loginCaptain = async (req, res) => {
 const profile = async (req, res) => {
     try {
         return res.status(200).json({
-            user: req.user
+            captain: req.captain
         });
 
     } catch (error) {

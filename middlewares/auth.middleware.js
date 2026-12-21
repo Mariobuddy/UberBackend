@@ -72,15 +72,15 @@ const authCaptain = async (req, res, next) => {
         // Verify JWT
         const decoded = jwt.verify(token, process.env.JWT_TOKEN);
 
-        const user = await captainModel.findById(decoded.id);
+        const captain = await captainModel.findById(decoded.id);
 
-        if (!user) {
+        if (!captain) {
             return res.status(401).json({
                 errors: "User not found"
             });
         }
 
-        req.user = user;
+        req.captain = captain;
 
         next();
 
